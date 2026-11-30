@@ -201,6 +201,7 @@ function card(t) {
     const d = Math.floor((now - t.created) / 864e5);
     if (d >= 1) b.push('<span class="b' + (d >= 3 ? ' orange' : '') + '">чекаю ' + d + ' дн</span>');
   }
+  if (t.pushes && !closed) b.push('<span class="b accent">пушів: ' + t.pushes + (t.lastPush ? ' · останній ' + when(t.lastPush, true) : '') + '</span>');
   if (closed) b.push('<span class="b ' + (t.status === 'Готово' ? 'green' : '') + '">' + esc(t.status) + (t.closedHow ? ' · ' + esc(t.closedHow) : '') + (t.closed ? ' · ' + when(t.closed, true) : '') + '</span>');
 
   const who = t.who ? ((t.type === 'Чекаю' || t.type === 'Проконтролювати') ? 'від: ' : '') + t.who : '';
@@ -210,6 +211,8 @@ function card(t) {
 
   let acts;
   if (closed) acts = '<button class="btn" data-a="reopen">↩️ Повернути</button>';
+  else if (t.type === 'Чекаю' || t.type === 'Проконтролювати') acts = '<button class="btn" data-a="pushed">✅ Пушнула</button><button class="btn" data-a="done">🏁 Закрити</button><button class="btn" data-a="snzmenu">⏰</button>' +
+    '<button class="btn ghost" data-a="fire">' + (t.manual === 'Горить' ? '🔥 Зняти' : '🔥') + '</button><button class="btn ghost" data-a="edit">✏️</button>';
   else acts = '<button class="btn" data-a="done">✅ Готово</button><button class="btn" data-a="snzmenu">⏰ Пуш</button>' +
     '<button class="btn ghost" data-a="fire">' + (t.manual === 'Горить' ? '🔥 Зняти' : '🔥') + '</button><button class="btn ghost" data-a="edit">✏️</button>';
   let snz = '';
@@ -240,6 +243,7 @@ document.addEventListener('click', e => {
   if (!btn || !c) return;
   const id = c.dataset.id, a = btn.dataset.a;
   if (a === 'done') return act(id, 'done', null, '✅ Готово');
+  if (a === 'pushed') return act(id, 'pushed', null, '✅ Пуш записано, задача лишається відкритою');
   if (a === 'reopen') return act(id, 'reopen', null, '↩️ Повернула в роботу');
   if (a === 'fire') return act(id, 'fire', null, '🔥');
   if (a === 'snzmenu') { OPEN_SNZ = OPEN_SNZ === id ? null : id; render(); return; }
