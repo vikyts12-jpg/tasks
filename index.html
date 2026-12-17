@@ -166,8 +166,17 @@ function groups() {
     fire: fire, overdue: overdue
   };
 }
-function sortOpen(list) {
-  return list.slice().sort((a, b) => ((b.manual === 'Горить') - (a.manual === 'Горить')) || (b.score - a.score) || ((a.remind || 9e15) - (b.remind || 9e15)));
+// пріоритет: «Горить» → найближчий із дедлайну й наступного пушу (прострочене — першим) → бал
+const nearest = t => Math.min(t.deadline || 9e15, t.remind || 9e15);
+function byUrgency(a, b) {
+  return ((b.manual === 'Горить') - (a.manual === 'Горить')) || (nearest(a) - nearest(b)) || (b.score - a.score);
+}
+function sortOpen(list) { return list.slice().sort(byUrgency); }
+// групи по проєктах; проєкт із найтерміновішою задачею — вгорі
+function byProject(list) {
+  const m = {};
+  sortOpen(list).forEach(t => { const k = t.client || t.chat || 'Без проєкту'; (m[k] = m[k] || []).push(t); });
+  return Object.keys(m).sort((a, b) => byUrgency(m[a][0], m[b][0])).map(k => [esc(k), m[k]]);
 }
 function match(t) {
   if (!Q) return true;
@@ -193,8 +202,7 @@ function renderInner() {
     sections = [['🔥 Горить', s.filter(g.fire)], ['⚠️ Прострочено', s.filter(t => !g.fire(t) && g.overdue(t))],
       ['📅 На сьогодні', s.filter(t => !g.fire(t) && !g.overdue(t))]];
   } else if (TAB === 'tasks') {
-    const s = sortOpen(list).filter(t => SIDE === 'all' || (SIDE === 'wait') === isWait(t));
-    sections = [['', s]];
+    sections = byProject(list.filter(t => SIDE === 'all' || (SIDE === 'wait') === isWait(t)));
   } else if (TAB === 'history') {
     sections = [['Закрито за 14 днів', list]];
   } else {
