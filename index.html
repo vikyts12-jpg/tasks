@@ -110,6 +110,12 @@ const ICON = { 'Відповісти': '📩', 'Зробити': '🛠', 'Чек
 const OPEN = ['В роботі', 'Чекаю', 'Відкладено'];
 const isWait = t => t.type === 'Чекаю' || t.type === 'Проконтролювати';
 const stepsLeft = t => (t.steps || []).filter(x => !x.done).length;
+// на кого зараз задача: з поточного етапу («Чекаю від Олександра: …»), інакше з поля «Хто»
+const waitFrom = t => {
+  const c = (t.steps || []).find(x => !x.done);
+  const m = c && /^(чека|отрима|дочека|взяти у|апрув|фідбек від|погодження від|підтвердження від)/i.test(c.t) && c.t.match(/(?:від|у)\s+([^:,—]+)/i);
+  return m ? 'від ' + m[1].trim() : (t.who ? '· ' + t.who : '');
+};
 const TABS = [
   ['today', 'Сьогодні'], ['tasks', 'Мої задачі'], ['home', 'Побут'], ['history', 'Готово']
 ];
@@ -211,7 +217,7 @@ function card(t) {
     b.push('<span class="b ' + cls + '">дедлайн ' + when(t.deadline) + '</span>');
   }
   if (t.remind && !closed) b.push('<span class="b ' + (t.remind <= now ? 'orange' : '') + '">⏰ ' + when(t.remind, true) + '</span>');
-  if (!closed && t.type !== 'Побут') b.unshift(isWait(t) ? '<span class="side wait" data-a="side" title="Натисніть, щоб змінити">⏳ чекаю' + (t.who ? ' · ' + esc(t.who) : '') + '</span>' : '<span class="side me" data-a="side" title="Натисніть, щоб змінити">✋ на мені</span>');
+  if (!closed && t.type !== 'Побут') b.unshift(isWait(t) ? '<span class="side wait" data-a="side" title="Натисніть, щоб змінити">⏳ чекаю ' + esc(waitFrom(t)) + '</span>' : '<span class="side me" data-a="side" title="Натисніть, щоб змінити">✋ на мені</span>');
   if (closed) b.push('<span class="b ' + (t.status === 'Готово' ? 'green' : '') + '">' + esc(t.status) + (t.closedHow ? ' · ' + esc(t.closedHow) : '') + (t.closed ? ' · ' + when(t.closed, true) : '') + '</span>');
 
   const meta = [t.client || t.chat].filter(Boolean).map(esc).join(' · ');
