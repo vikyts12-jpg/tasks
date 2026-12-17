@@ -65,6 +65,17 @@
   .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #1c1c1e; color: #fff; padding: 9px 14px; border-radius: 10px; font-size: 14px; z-index: 30; display: none; max-width: 90%; }
   .loading { text-align: center; color: var(--muted); padding: 50px; }
   .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .chips { display: flex; gap: 6px; margin: 8px 0 2px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+  .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .steps { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; }
+  .steps li { display: flex; gap: 6px; padding: 2px 0; }
+  .steps li.done { color: var(--muted); text-decoration: line-through; }
+  .steps li.cur { font-weight: 600; }
+  .steps .d { color: var(--muted); font-size: 12px; text-decoration: none; margin-left: auto; white-space: nowrap; }
+  .side { font-size: 12px; border-radius: 6px; padding: 2px 7px; font-weight: 600; }
+  .side.me { background: var(--accent-soft); color: var(--accent); }
+  .side.wait { background: var(--orange-soft); color: var(--orange); }
 </style>
 </head>
 <body>
@@ -89,15 +100,18 @@ const KEY = (H.get('k') || '').replace(/[^0-9a-z].*$/i, '');
 const API = H.get('api') || '';
 let TAB = (H.get('tab') || 'today').replace(/[^a-z].*$/, '');
 try { Telegram.WebApp.ready(); Telegram.WebApp.expand(); } catch (e) {}
-if (TAB === 'control') TAB = 'wait';
-if (!['today', 'mine', 'wait', 'home', 'all', 'history'].includes(TAB)) TAB = 'today';
+// «Від мене» і «Чекаю» тепер одна вкладка «Мої задачі» з фільтром, на чиєму боці задача
+let SIDE = TAB === 'mine' ? 'me' : (TAB === 'wait' || TAB === 'control') ? 'wait' : 'all';
+if (['mine', 'wait', 'control', 'all'].includes(TAB)) TAB = 'tasks';
+if (!['today', 'tasks', 'home', 'history'].includes(TAB)) TAB = 'today';
 let DATA = null, Q = '', OPEN_SNZ = null;
 
 const ICON = { 'Відповісти': '📩', 'Зробити': '🛠', 'Чекаю': '🔔', 'Проконтролювати': '👀', 'Побут': '🏠' };
 const OPEN = ['В роботі', 'Чекаю', 'Відкладено'];
+const isWait = t => t.type === 'Чекаю' || t.type === 'Проконтролювати';
+const stepsLeft = t => (t.steps || []).filter(x => !x.done).length;
 const TABS = [
-  ['today', 'Сьогодні'], ['mine', 'Від мене'], ['wait', 'Чекаю'],
-  ['home', 'Побут'], ['all', 'Усі'], ['history', 'Готово']
+  ['today', 'Сьогодні'], ['tasks', 'Мої задачі'], ['home', 'Побут'], ['history', 'Готово']
 ];
 
 const $ = id => document.getElementById(id);
@@ -138,7 +152,7 @@ function groups() {
   const overdue = t => t.deadline && dayStart(t.deadline) < dayStart(now);
   const today = open.filter(t => fire(t) || (t.deadline && t.deadline < eod) || (t.remind && t.remind < eod));
   return {
-    today: today, all: open,
+    today: today, all: open, tasks: open.filter(t => t.type !== 'Побут'),
     mine: open.filter(t => t.type === 'Відповісти' || t.type === 'Зробити'),
     wait: open.filter(t => t.type === 'Чекаю' || t.type === 'Проконтролювати'),
     home: open.filter(t => t.type === 'Побут'),
@@ -172,19 +186,19 @@ function renderInner() {
     const s = sortOpen(list);
     sections = [['🔥 Горить', s.filter(g.fire)], ['⚠️ Прострочено', s.filter(t => !g.fire(t) && g.overdue(t))],
       ['📅 На сьогодні', s.filter(t => !g.fire(t) && !g.overdue(t))]];
-  } else if (TAB === 'mine') {
-    const s = sortOpen(list);
-    sections = [['📩 Відповісти', s.filter(t => t.type === 'Відповісти')], ['🛠 Зробити', s.filter(t => t.type === 'Зробити')]];
-  } else if (TAB === 'all') {
-    const s = sortOpen(list);
-    sections = ['Відповісти', 'Зробити', 'Чекаю', 'Побут'].map(ty => [ICON[ty] + ' ' + ty, s.filter(t => t.type === ty || (ty === 'Чекаю' && t.type === 'Проконтролювати'))]);
+  } else if (TAB === 'tasks') {
+    const s = sortOpen(list).filter(t => SIDE === 'all' || (SIDE === 'wait') === isWait(t));
+    sections = [['', s]];
   } else if (TAB === 'history') {
     sections = [['Закрито за 14 днів', list]];
   } else {
     sections = [['', TAB === 'wait' ? list.slice().sort((a, b) => (a.created || 0) - (b.created || 0)) : sortOpen(list)]];
   }
-  const html = sections.filter(s => s[1].length).map(s => (s[0] ? '<h3>' + s[0] + ' · ' + s[1].length + '</h3>' : '') + s[1].map(card).join('')).join('');
-  $('list').innerHTML = html || '<div class="empty">' + (Q ? 'Нічого не знайдено' : TAB === 'today' ? 'На сьогодні все чисто ✨' : 'Порожньо ✨') + '</div>';
+  const g2 = g.tasks.filter(match);
+  const chips = TAB !== 'tasks' ? '' : '<div class="chips">' + [['all', 'Усі', g2.length], ['me', '✋ на мені', g2.filter(t => !isWait(t)).length],
+    ['wait', '⏳ чекаю', g2.filter(isWait).length]].map(([k, n, c]) => '<button class="chip' + (k === SIDE ? ' on' : '') + '" data-side="' + k + '">' + n + ' · ' + c + '</button>').join('') + '</div>';
+  const html = chips + sections.filter(s => s[1].length).map(s => (s[0] ? '<h3>' + s[0] + ' · ' + s[1].length + '</h3>' : '') + s[1].map(card).join('')).join('');
+  $('list').innerHTML = (html !== chips ? html : '') || chips + '<div class="empty">' + (Q ? 'Нічого не знайдено' : TAB === 'today' ? 'На сьогодні все чисто ✨' : 'Порожньо ✨') + '</div>';
 }
 
 function card(t) {
@@ -197,20 +211,23 @@ function card(t) {
     b.push('<span class="b ' + cls + '">дедлайн ' + when(t.deadline) + '</span>');
   }
   if (t.remind && !closed) b.push('<span class="b ' + (t.remind <= now ? 'orange' : '') + '">⏰ ' + when(t.remind, true) + '</span>');
-  if ((t.type === 'Чекаю' || t.type === 'Проконтролювати') && t.created && !closed) {
-    const d = Math.floor((now - t.created) / 864e5);
-    if (d >= 1) b.push('<span class="b' + (d >= 3 ? ' orange' : '') + '">чекаю ' + d + ' дн</span>');
-  }
-  if (t.pushes && !closed) b.push('<span class="b accent">пушів: ' + t.pushes + (t.lastPush ? ' · останній ' + when(t.lastPush, true) : '') + '</span>');
+  if (!closed && t.type !== 'Побут') b.unshift(isWait(t) ? '<span class="side wait">⏳ чекаю' + (t.who ? ' · ' + esc(t.who) : '') + '</span>' : '<span class="side me">✋ на мені</span>');
   if (closed) b.push('<span class="b ' + (t.status === 'Готово' ? 'green' : '') + '">' + esc(t.status) + (t.closedHow ? ' · ' + esc(t.closedHow) : '') + (t.closed ? ' · ' + when(t.closed, true) : '') + '</span>');
 
-  const who = t.who ? ((t.type === 'Чекаю' || t.type === 'Проконтролювати') ? 'від: ' : '') + t.who : '';
-  const meta = [t.client || t.chat, who].filter(Boolean).map(esc).join(' · ');
+  const meta = [t.client || t.chat].filter(Boolean).map(esc).join(' · ');
+  let cur = false;
+  const steps = (t.steps || []).length ? '<ul class="steps">' + t.steps.map(x => {
+    const c = !x.done && !cur; if (c) cur = true;
+    return '<li class="' + (x.done ? 'done' : c ? 'cur' : '') + '"><span>' + (x.done ? '✅' : c ? '▶️' : '◻️') + '</span><span>' + esc(x.t) + '</span>' + (x.at ? '<span class="d">' + esc(x.at) + '</span>' : '') + '</li>';
+  }).join('') + '</ul>' : '';
   const links = (t.links || []).slice(0, 4).map(u => '<a href="' + esc(u) + '">📎 ' + esc(u.replace(/^https?:\/\//, '').slice(0, 40)) + '</a>');
   if (t.link && /^https:\/\//.test(t.link)) links.unshift('<a href="' + esc(t.link) + '">💬 чат</a>');
 
   let acts;
+  const tail = '<button class="btn" data-a="snzmenu">⏰</button><button class="btn ghost" data-a="fire">' + (t.manual === 'Горить' ? '🔥 Зняти' : '🔥') + '</button><button class="btn ghost" data-a="edit">✏️</button>';
   if (closed) acts = '<button class="btn" data-a="reopen">↩️ Повернути</button>';
+  else if (stepsLeft(t) > 1) acts = (isWait(t) ? '<button class="btn" data-a="pushed">✅ Пушнула</button><button class="btn" data-a="step">📥 Отримала → далі</button>'
+    : '<button class="btn" data-a="step">✅ Етап готовий</button>') + '<button class="btn" data-a="done">🏁 Закрити</button>' + tail;
   else if (t.type === 'Чекаю' || t.type === 'Проконтролювати') acts = '<button class="btn" data-a="pushed">✅ Пушнула</button><button class="btn" data-a="done">🏁 Закрити</button><button class="btn" data-a="snzmenu">⏰</button>' +
     '<button class="btn ghost" data-a="fire">' + (t.manual === 'Горить' ? '🔥 Зняти' : '🔥') + '</button><button class="btn ghost" data-a="edit">✏️</button>';
   else acts = '<button class="btn" data-a="done">✅ Готово</button><button class="btn" data-a="snzmenu">⏰ Пуш</button>' +
@@ -222,7 +239,7 @@ function card(t) {
       '<button class="btn primary" data-a="s:custom">OK</button></div>';
   }
   return '<div class="card" data-id="' + t.id + '"><div class="row1"><div class="ico">' + (ICON[t.type] || '•') + '</div><div class="body">' +
-    '<div class="title" data-a="edit">' + esc(t.title) + '</div>' + (meta ? '<div class="meta">' + meta + ' · ' + t.id + '</div>' : '<div class="meta">' + t.id + '</div>') +
+    '<div class="title" data-a="edit">' + esc(t.title) + '</div>' + (meta ? '<div class="meta">' + meta + ' · ' + t.id + '</div>' : '<div class="meta">' + t.id + '</div>') + steps +
     (b.length ? '<div class="badges">' + b.join('') + '</div>' : '') + (links.length ? '<div class="links">' + links.join('') + '</div>' : '') +
     '<div class="acts">' + acts + '</div>' + snz + '</div></div></div>';
 }
@@ -238,12 +255,15 @@ function act(id, a, val, msg) {
 document.addEventListener('click', e => {
   const tab = e.target.closest('[data-tab]');
   if (tab) { TAB = tab.dataset.tab; OPEN_SNZ = null; render(); window.scrollTo(0, 0); return; }
+  const side = e.target.closest('[data-side]');
+  if (side) { SIDE = side.dataset.side; render(); return; }
   const btn = e.target.closest('[data-a]');
   const c = e.target.closest('.card');
   if (!btn || !c) return;
   const id = c.dataset.id, a = btn.dataset.a;
   if (a === 'done') return act(id, 'done', null, '✅ Готово');
   if (a === 'pushed') return act(id, 'pushed', null, '✅ Пуш записано, задача лишається відкритою');
+  if (a === 'step') return act(id, 'step', null, '✅ Етап готовий');
   if (a === 'reopen') return act(id, 'reopen', null, '↩️ Повернула в роботу');
   if (a === 'fire') return act(id, 'fire', null, '🔥');
   if (a === 'snzmenu') { OPEN_SNZ = OPEN_SNZ === id ? null : id; render(); return; }
@@ -273,6 +293,8 @@ function openEdit(id) {
     DATA.clients.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>' +
     '<div class="two"><div><label>Дедлайн (до коли зробити)</label><input id="eDl" type="datetime-local" value="' + toInput(t.deadline) + '"></div>' +
     '<div><label>Наступний пуш</label><input id="eRm" type="datetime-local" value="' + toInput(t.remind) + '"></div></div>' +
+    '<label>Етапи (кожен з нового рядка; ✅ на початку — виконано)</label><textarea id="eSteps" placeholder="Отримати вхідні від клієнта&#10;Поставити задачі команді&#10;Пушнути команду">' +
+    esc((t.steps || []).map(x => (x.done ? '✅ ' + (x.at ? x.at + ' ' : '') : '') + x.t).join('\n')) + '</textarea>' +
     '<label>Прикріплені лінки (кожна з нового рядка)</label><textarea id="eLinks" placeholder="https://…">' + esc((t.links || []).join('\n')) + '</textarea>' +
     '<div class="hint">Дедлайн можна лишити порожнім. Пуш є завжди: не зреагуєте — нагадаю знову.</div>' +
     '<div class="foot"><button class="btn primary" id="eSave">Зберегти</button>' +
@@ -282,7 +304,7 @@ function openEdit(id) {
   if ($('eNo')) $('eNo').onclick = () => { closeSheet(); act(id, 'notask', null, '✗ Не задача'); };
   $('eSave').onclick = () => {
     const v = { title: $('eTitle').value.trim(), type: $('eType').value, client: $('eClient').value.trim(),
-      deadline: $('eDl').value || '', manual: $('eMan').value, links: $('eLinks').value };
+      deadline: $('eDl').value || '', manual: $('eMan').value, links: $('eLinks').value, steps: $('eSteps').value };
     if ($('eRm').value && $('eRm').value !== toInput(t.remind)) v.remind = $('eRm').value;
     closeSheet(); act(id, 'save', v, '💾 Збережено');
   };
