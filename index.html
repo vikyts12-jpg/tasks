@@ -73,7 +73,7 @@
   .steps li.done { color: var(--muted); text-decoration: line-through; }
   .steps li.cur { font-weight: 600; }
   .steps .d { color: var(--muted); font-size: 12px; text-decoration: none; margin-left: auto; white-space: nowrap; }
-  .side { font-size: 12px; border-radius: 6px; padding: 2px 7px; font-weight: 600; }
+  .side { cursor: pointer; font-size: 12px; border-radius: 6px; padding: 2px 7px; font-weight: 600; }
   .side.me { background: var(--accent-soft); color: var(--accent); }
   .side.wait { background: var(--orange-soft); color: var(--orange); }
 </style>
@@ -211,7 +211,7 @@ function card(t) {
     b.push('<span class="b ' + cls + '">дедлайн ' + when(t.deadline) + '</span>');
   }
   if (t.remind && !closed) b.push('<span class="b ' + (t.remind <= now ? 'orange' : '') + '">⏰ ' + when(t.remind, true) + '</span>');
-  if (!closed && t.type !== 'Побут') b.unshift(isWait(t) ? '<span class="side wait">⏳ чекаю' + (t.who ? ' · ' + esc(t.who) : '') + '</span>' : '<span class="side me">✋ на мені</span>');
+  if (!closed && t.type !== 'Побут') b.unshift(isWait(t) ? '<span class="side wait" data-a="side" title="Натисніть, щоб змінити">⏳ чекаю' + (t.who ? ' · ' + esc(t.who) : '') + '</span>' : '<span class="side me" data-a="side" title="Натисніть, щоб змінити">✋ на мені</span>');
   if (closed) b.push('<span class="b ' + (t.status === 'Готово' ? 'green' : '') + '">' + esc(t.status) + (t.closedHow ? ' · ' + esc(t.closedHow) : '') + (t.closed ? ' · ' + when(t.closed, true) : '') + '</span>');
 
   const meta = [t.client || t.chat].filter(Boolean).map(esc).join(' · ');
@@ -264,6 +264,7 @@ document.addEventListener('click', e => {
   if (a === 'done') return act(id, 'done', null, '✅ Готово');
   if (a === 'pushed') return act(id, 'pushed', null, '✅ Пуш записано, задача лишається відкритою');
   if (a === 'step') return act(id, 'step', null, '✅ Етап готовий');
+  if (a === 'side') return act(id, 'side', null, '🔄 Змінено, на чиєму боці задача');
   if (a === 'reopen') return act(id, 'reopen', null, '↩️ Повернула в роботу');
   if (a === 'fire') return act(id, 'fire', null, '🔥');
   if (a === 'snzmenu') { OPEN_SNZ = OPEN_SNZ === id ? null : id; render(); return; }
